@@ -396,7 +396,7 @@ function effectiveAct() {
 /* A rule card, showing only the lines for rules that are in play (so it never spoils a sealed box). */
 function ruleCardHTML(id) {
   const R = S.camp.rules, card = CONTENT.ruleCards[id];
-  const show = l => (!l.need || R[l.need]) && (!l.unless || !R[l.unless]);
+  const show = l => (!l.need || [].concat(l.need).every(k => R[k])) && (!l.unless || !R[l.unless]);
   return '<div class="lcard face rulecard"><span class="no">Rule card</span><h3>' + esc(card.title) + '</h3>' + card.sections.map(sec => {
     const ls = sec.lines.filter(show);
     return ls.length ? '<h4>' + esc(sec.h) + '</h4><ul>' + ls.map(l => '<li>' + esc(l.t) + '</li>').join('') + '</ul>' : '';
@@ -511,7 +511,7 @@ function resultsHTML(rec) {
     const kept = left.filter(id => torn.indexOf(id) < 0);
     h += '<div class="rrow"><span class="place">' + PLACE[i] + '</span><span class="rn">' + esc(nm(S, p)) + '</span><span class="rgain">+' + rec.gain[p] + ' ' + ico('i-star') + '</span>' +
       '<span class="rsub">' + (i === 0 ? 'Out of cards' : left.length + ' card' + (left.length === 1 ? '' : 's') + ' left, ' + rec.pts[p] + ' point' + (rec.pts[p] === 1 ? '' : 's')) + (extra.length ? ' · ' + extra.join(', ') : '') + '</span>' +
-      (torn.length ? '<span class="rsub tornline">Tore up ' + torn.length + ': ' + esc(torn.map(id => cardName(C(S, id))).join(', ')) + '</span>' : '') +
+      (torn.length ? '<span class="rsub tornline">Tore up ' + torn.length + ': ' + esc(torn.map(id => cardName(C(S, id)) + (C(S, id).destroyed ? ' (destroyed)' : '')).join(', ')) + '</span>' : '') +
       (left.length ? '<span class="left">' + torn.concat(kept).slice(0, 24).map(id => cardHTML(C(S, id), { cw: 32 })).join('') + (left.length > 24 ? '<span class="savenote">+' + (left.length - 24) + '</span>' : '') + '</span>' : '') + '</div>';
   });
   if (camp.rules.handTear && rec.torn && !Object.keys(rec.torn).length && rec.order.length > 1) h += '<p class="savenote">No cards were torn: every losing player’s deck is already down to ' + MIN_DECK + '.</p>';
@@ -647,6 +647,7 @@ function taskHelp(st) {
 function taskHTML(st) {
   const p = st.p;
   let h = '<div class="panel"><span class="eyebrow">' + esc(whyLabel(st)) + '</span><h2>' + esc(nm(S, p)) + ': ' + esc(taskTitle(st)) + '</h2><p class="lede">' + esc(taskHelp(st)) + '</p>';
+  if (st.k === 'tear' && fzOn(S.camp) && !(st.card && !facesOf(C(S, st.card)).some(isFZFace))) h += '<p class="savenote">' + (st.card ? 'It’s a 5 or 0, so it’s destroyed: no halves for the Scrap Envelope.' : 'A torn 5 or 0 is destroyed: no halves for the Scrap Envelope, so it can never be taped.') + '</p>';
   if ((st.k === 'sign' || st.k === 'tear') && st.card) {
     const card = C(S, st.card);
     h += '<div class="pickinfo">' + cardHTML(card, { cw: 72 }) + '<div><h4>' + esc(cardName(card)) + '</h4><p>' + (st.k === 'sign' ? 'Put ' + esc(nm(S, p)) + '’s signature on this card.' : esc(nm(S, p)) + ' tears it in half.') + '</p></div></div>' +
@@ -743,7 +744,7 @@ function halfStk(x) {
   return ks.length ? '<span class="hstk" aria-label="Stickers: ' + esc(stickerNames(st)) + '">' + ks.map(s => stkHTML(s, st[s])).join('') + '</span>' : '';
 }
 function tapeHTML(st) {
-  const camp = S.camp, pk = ui.pick, hs = camp.halves.filter(h => !h.used);
+  const camp = S.camp, pk = ui.pick, hs = camp.halves.filter(h => !h.used && !deadHalf(camp, h));
   const a = hs.find(h => h.id === pk.ha), b = hs.find(h => h.id === pk.hb);
   let clash = false;
   const list = (which, other) => '<div class="halves">' + hs.map(h => {
@@ -796,7 +797,7 @@ function blankenHTML(st) {
   const pk = ui.pick;
   if (!pk.design) pk.design = { c: 'red', eff: 'num', n: 7, nm: '' };
   const d = pk.design; d.p = st.p;
-  const hs = S.camp.halves.filter(x => !x.used);
+  const hs = S.camp.halves.filter(x => !x.used && !deadHalf(S.camp, x));
   let h = '<div class="field-row"><label>Torn half to tape on (the right side)</label><div class="halves">' + hs.map(x => '<button class="halfbtn" data-act="bh" data-id="' + x.id + '" aria-pressed="' + (pk.half === x.id) + '"><span class="sw bgs-' + x.f.c + '"></span><span>' + esc(faceName(x.f)) + (x.name !== faceName(x.f) ? ' · from ' + esc(x.name) : '') + ' · ' + (x.side === 'L' ? 'left' : 'right') + ' half</span>' + halfStk(x) + '</button>').join('') + '</div></div>';
   h += '<div class="builder"><div style="display:flex;flex-direction:column;gap:12px;min-width:0"><h4 style="margin:0">Your half (the left side)</h4>' + designControls(d) +
     '<div class="actions"><button class="btn primary" data-act="taskgo"' + (pk.half ? '' : ' disabled') + '>Tape it and shuffle it into your deck</button></div>' + (pk.half ? '' : '<p class="savenote">Pick a torn half first.</p>') +
@@ -859,7 +860,7 @@ function deckTab() {
     const card = camp.cards[ui.deckSel];
     h += '<div class="pickinfo">' + cardHTML(card, { cw: 64 }) + '<div><h4>' + esc(cardName(card)) + '</h4>' + describeCard(card).map(t => '<p>' + esc(t) + '</p>').join('') + stickerLines(card) + (cardMeta(card) ? '<p>' + esc(cardMeta(card)) + '</p>' : '') + '</div></div>';
   }
-  const hs = camp.halves;
+  const hs = camp.halves.filter(x => x.used || !deadHalf(camp, x));
   if (hs.length) h += '<div><h3 style="font-size:18px">The Scrap Envelope</h3><p class="sub">' + hs.filter(x => !x.used).length + ' loose halves' + (camp.rules.tape ? ', ready for tape.' : '. Something in a sealed box may use them.') + '</p></div><div class="halves">' + hs.map(x => '<div class="halfbtn" style="cursor:default' + (x.used ? ';opacity:.45' : '') + '"><span class="sw bgs-' + x.f.c + '"></span><span>' + esc(x.name) + ' · ' + (x.side === 'L' ? 'left' : 'right') + (x.used ? ' (taped)' : '') + '</span>' + (x.used ? '' : halfStk(x)) + '</div>').join('') + '</div>';
   if (camp.rules.design) h += '<p class="sub">' + camp.blanks + ' blank card' + (camp.blanks === 1 ? '' : 's') + ' left in Box VI.</p>';
   return h;
@@ -885,7 +886,7 @@ function rulesTab() {
   if (R.stack) now.push('Stackable Draws: when someone plays a Draw card on you, block it by playing a Draw card of your own on top. The next player then draws the total of the whole stack, unless they block it too.');
   if (R.sign) now.push('Signed Draw cards: when you play a Draw card you signed, you still get your extra card. The next player draws after that' + (R.stack ? ', and can still stack on it' : '') + '. If your extra card is a Skip or Reverse, the draw goes to whoever is next after it.');
   if (R.blanken) now.push('Blankensteins: half a blank card you design, taped to a torn half. Blankenstein is a Boon while blank cards and halves last.');
-  if (R.sevenZero) now.push('Fives and Zeros: a 5 trades hands with any player. A 0 passes every hand along. Cards still go back to their owners when the hand ends.');
+  if (R.sevenZero) now.push('Fives and Zeros: a 5 trades hands with any player. A 0 passes every hand along. Cards still go back to their owners when the hand ends. A torn 5 or 0 is destroyed and can never be taped. In Torn Hands, 5s and 0s count 25.');
   if (R.crown) now.push('Crowns: play a Crown card and earn 1 Star on the spot.');
   if (R.tape) now.push('Tape is a Boon. Frankencards match either half.');
   if (R.design) now.push('Design a Card is a Boon while blank cards last.');

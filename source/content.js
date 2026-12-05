@@ -59,7 +59,7 @@ const CONTENT = {
     { id: 'L3', title: 'Stackable Draws', back: 'Turn this card over the moment a player holds 12 or more cards. If no one has by the end of Hand 4, turn it over then.',
       body: ['New rule: Stackable Draws. When someone plays a Draw card on you, you can block it by playing a Draw card of your own on top.', 'Then the next player has to draw the total of the whole stack, unless they block it too. Whoever finally takes the stack draws every card in it and loses their turn.', 'A Draw Two can go on any Draw Two. It can go on a Wild Draw Four only if it’s the color that was called. A Wild Draw Four can go on any Draw card.', 'Open Box IV. Hand out its 4 Boomerangs one at a time, starting with the player with the fewest Stars. Shuffle yours into your deck.'] },
     { id: 'L4', title: 'Fives and Zeros', back: 'Turn this card over at the start of Hand 5.',
-      body: ['New rule: When you play a 5, trade hands with any player.', 'When you play a 0, everyone passes their hand to the next player in the direction of play.', 'If the 5 or 0 is your last card, you go out and nothing moves.', 'Cards still go back to their owners’ decks when the hand ends.'] },
+      body: ['New rule: When you play a 5, trade hands with any player.', 'When you play a 0, everyone passes their hand to the next player in the direction of play.', 'If the 5 or 0 is your last card, you go out and nothing moves.', 'Cards still go back to their owners’ decks when the hand ends.', 'From now on, a 5 or 0 that gets torn up is destroyed. Throw both halves away. They never go in the Scrap Envelope, so they can never be taped. Throw out any 5 or 0 halves already in there.', 'In Torn Hands, 5s and 0s now count 25 points.'] },
     { id: 'L5', title: 'Clean Hands', back: 'Turn this card over the first time a player wins a hand without drawing a single card. If no one has by the end of Hand 5, turn it over then.',
       body: ['Open Box III.', 'The player who won without drawing puts Crowns on 2 cards in their deck. If no one did, the player with the fewest Stars gets them.', 'Whoever plays a card with a Crown earns 1 Star on the spot.'] },
     { id: 'L13', title: 'Running on Empty', back: 'Turn this card over the moment a player’s deck runs out. If no one’s has by the end of Hand 6, turn it over then.',
@@ -152,6 +152,7 @@ const CONTENT = {
     tearing: { title: 'Tearing Up Cards', unlock: 'tear', sections: [
       { h: 'When cards get torn', lines: [
         { t: 'Torn Hands: when a hand ends, everyone except the winner tears up the 3 highest-point cards left in their hand. Wilds count 50, action cards 20 and numbers their value.' },
+        { t: 'With Fives and Zeros in play, 5s and 0s count 25 in Torn Hands, so they go before everything but Wilds.', need: 'sevenZero' },
         { t: 'Tear It Up, a Boon: tear up any card in any deck. Thin a weak card out of your own deck, or rip a good one out of a rival’s.' },
         { t: 'Rip Your Name, a Toll: the winner tears up a card they signed.' },
         { t: 'Some Legacy cards and boxes tell a player to tear up a card.' }
@@ -159,6 +160,8 @@ const CONTENT = {
       { h: 'What happens to a torn card', lines: [
         { t: 'Tear it in half. It’s out of its owner’s deck for good, even if it was in someone else’s hand.' },
         { t: 'Stickers aren’t lost. Tear the card so all its stickers stay on one half.' },
+        { t: 'Except 5s and 0s: with Fives and Zeros in play, a torn 5 or 0 is destroyed. Throw both halves away, stickers and all. It never goes in the Scrap Envelope, so it can never be taped.', need: 'sevenZero' },
+        { t: 'If one half of a Frankencard is a 5 or 0, that half is destroyed when the Frankencard comes apart.', need: ['tape', 'sevenZero'] },
         { t: 'Both halves go in the Scrap Envelope. A dual-color card tears into one half of each color.' },
         { t: 'A Frankencard comes apart at the tape instead. Each half goes back in the Scrap Envelope with the stickers on it.', need: 'tape' },
         { t: 'A Blankenstein comes apart at the tape too. Move all its stickers onto the torn half, which goes back in the Scrap Envelope. The half that was drawn on is thrown away.', need: 'blanken' }
@@ -176,5 +179,6 @@ const CONTENT = {
     ] }
   },
   handTear: 3,
+  fzTearPts: 25,
   blanks: 12
 };

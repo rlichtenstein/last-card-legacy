@@ -55,6 +55,19 @@ function cardName(card) {
 }
 const facePts = f => f.c === 'wild' ? 50 : f.k === 'num' ? f.n : 20;
 const cardPts = card => Math.max.apply(null, facesOf(card).map(facePts));
+/* Once Fives and Zeros is in play, 5s and 0s are special: a torn one is destroyed (it leaves no halves, so it can
+   never be taped), and Torn Hands counts it as CONTENT.fzTearPts when picking which leftover cards to tear. */
+const isFZFace = f => !!f && f.k === 'num' && f.c !== 'wild' && (f.n === SWAP_NUM || f.n === PASS_NUM);
+const fzOn = camp => !!camp.rules.sevenZero;
+const deadHalf = (camp, h) => fzOn(camp) && isFZFace(h.f);
+const tearPts = (camp, card) => Math.max.apply(null, facesOf(card).map(f => fzOn(camp) && isFZFace(f) ? CONTENT.fzTearPts : facePts(f)));
+/* Throws out any loose 5 or 0 halves (from cards torn before Fives and Zeros came in). Returns how many went. */
+function sweepFZ(camp) {
+  if (!fzOn(camp)) return 0;
+  const before = camp.halves.length;
+  camp.halves = camp.halves.filter(h => h.used || !isFZFace(h.f));
+  return before - camp.halves.length;
+}
 const stickerCount = card => Object.keys(card.st).length;
 function canSticker(card, s) {
   if (card.torn) return false;
@@ -73,7 +86,7 @@ function tapeOK(a, b) {
   return !ka.some(k => kb.indexOf(k) >= 0) && ka.length + kb.length <= CONTENT.maxStickers;
 }
 function tapePairs(camp, first) {
-  const hs = camp.halves.filter(h => !h.used), out = [];
+  const hs = camp.halves.filter(h => !h.used && !deadHalf(camp, h)), out = [];
   for (let i = 0; i < hs.length; i++) for (let j = i + 1; j < hs.length; j++) if (tapeOK(hs[i], hs[j])) { out.push([hs[i], hs[j]]); if (first) return out; }
   return out;
 }
@@ -301,6 +314,7 @@ function checkMid(S) {
    torn cards leave the table, new cards go into their owner's draw pile, and a draw pile only holds its owner's cards. */
 function syncGame(S) {
   const G = S.game, camp = S.camp;
+  sweepFZ(camp);
   if (!G || G.phase === 'over' || !G.decks) return;
   const torn = id => camp.cards[id].torn;
   G.hands = G.hands.map(h => h.filter(id => !torn(id)));
@@ -468,14 +482,18 @@ function finishHand(S, p, id, f) {
   rec.torn = {};
   if (camp.rules.handTear) {
     rest.forEach(q => {
-      const byPts = G.hands[q].slice().sort((a, b) => cardPts(C(S, b)) - cardPts(C(S, a)) || (a < b ? -1 : 1));
+      const byPts = G.hands[q].slice().sort((a, b) => tearPts(camp, C(S, b)) - tearPts(camp, C(S, a)) || (a < b ? -1 : 1));
       const torn = [];
       for (const cid of byPts) {
         if (torn.length >= CONTENT.handTear) break;
         if (deckSize(camp, C(S, cid).own) <= MIN_DECK) continue;
         tearCard(S, cid, q, true); torn.push(cid);
       }
-      if (torn.length) { rec.torn[q] = torn; clog(S, 'Torn Hands: ' + nm(S, q) + ' tore up ' + torn.map(x => cardName(C(S, x))).join(', ') + '.', 'tear'); }
+      if (torn.length) {
+        rec.torn[q] = torn;
+        const gone = torn.filter(x => C(S, x).destroyed).map(x => cardName(C(S, x)));
+        clog(S, 'Torn Hands: ' + nm(S, q) + ' tore up ' + torn.map(x => cardName(C(S, x))).join(', ') + '.' + (gone.length ? ' The ' + gone.join(' and ') + (gone.length > 1 ? ' were' : ' was') + ' destroyed.' : ''), 'tear');
+      }
     });
   }
   const q = [{ t: 'results', rec }];
@@ -593,7 +611,12 @@ function applyCard(S, st) {
       else ins.push({ t: 'task', p: low, k: 'tear', filter: 'w4', why: 'L2' });
       break;
     case 'L3': box('IV'); break;
-    case 'L4': camp.rules.sevenZero = true; break;
+    case 'L4': {
+      camp.rules.sevenZero = true;
+      const n = sweepFZ(camp);
+      if (n) clog(S, n + ' loose 5 and 0 ' + (n > 1 ? 'halves were' : 'half was') + ' thrown out of the Scrap Envelope.', 'tear');
+      break;
+    }
     case 'L5': box('III', { p: ctx.p != null ? ctx.p : low }); break;
     case 'L6': box('X'); break;
     case 'L7': box('V'); break;
@@ -615,7 +638,7 @@ function applyCard(S, st) {
   camp.queue.splice(0, 1, ...ins);
 }
 function sourcesWithHalves(camp) {
-  const s = {}; camp.halves.forEach(h => { if (!h.used) s[h.from] = 1; }); return Object.keys(s).length;
+  const s = {}; camp.halves.forEach(h => { if (!h.used && !deadHalf(camp, h)) s[h.from] = 1; }); return Object.keys(s).length;
 }
 function openBox(S, st) {
   const camp = S.camp, id = st.id, ctx = st.ctx || {}, ins = [];
@@ -702,7 +725,7 @@ function boonList(S, p) {
       case 'adddual': return supplyList(camp, 'dual').length > 0;
       case 'adddraw': return supplyList(camp, 'd2').length > 0;
       case 'addaction': return supplyList(camp, 'action').length > 0;
-      case 'blanken': return !!R.blanken && camp.blanks > 0 && camp.halves.some(h => !h.used);
+      case 'blanken': return !!R.blanken && camp.blanks > 0 && camp.halves.some(h => !h.used && !deadHalf(camp, h));
       case 'sign': return R.sign && mine.some(i => canSticker(c(i), 'sig'));
       case 'plus': return mine.some(i => canSticker(c(i), 'plus'));
       case 'smudge': return theirs.some(i => canSticker(c(i), 'mud') || canSticker(c(i), 'glue'));
@@ -839,7 +862,7 @@ function taskAuto(S, st) {
   if (st.k === 'tape' && !canTape(camp)) { camp.queue.shift(); return true; }
   if (st.k === 'design' && camp.blanks <= 0) { camp.queue.shift(); return true; }
   if (st.k === 'supply' && !supplyList(camp, st.kind).length) { camp.queue.shift(); return true; }
-  if (st.k === 'blanken' && (camp.blanks <= 0 || !camp.halves.some(h => !h.used))) { camp.queue.shift(); return true; }
+  if (st.k === 'blanken' && (camp.blanks <= 0 || !camp.halves.some(h => !h.used && !deadHalf(camp, h)))) { camp.queue.shift(); return true; }
   if (['tape', 'design', 'anySticker', 'smudge', 'supply', 'blanken'].indexOf(st.k) < 0 && !taskCards(S, st).length) { camp.queue.shift(); return true; }
   return false;
 }
@@ -900,7 +923,7 @@ function doTask(S, sel) {
       clog(S, nm(S, p) + ' put ' + stickerArticle(sel.s) + ' on ' + cardName(card) + '.', 'sticker'); break;
     }
     case 'tape': {
-      const hs = (sel.halves || []).map(h => camp.halves.find(x => x.id === h && !x.used));
+      const hs = (sel.halves || []).map(h => camp.halves.find(x => x.id === h && !x.used && !deadHalf(camp, x)));
       if (hs.length !== 2 || !hs[0] || !hs[1] || hs[0].from === hs[1].from) return false;
       if (!tapeOK(hs[0], hs[1])) return false;
       /* The Frankencard keeps the stickers on both halves, and remembers which half each one is on. */
@@ -913,7 +936,7 @@ function doTask(S, sel) {
     }
     case 'blanken': {
       /* Half a blank card, designed here, taped to a torn half from the Scrap Envelope. */
-      const d = sel.design, h = camp.halves.find(x => x.id === sel.half && !x.used);
+      const d = sel.design, h = camp.halves.find(x => x.id === sel.half && !x.used && !deadHalf(camp, x));
       if (!d || !h || camp.blanks <= 0 || COLORS.indexOf(d.c) < 0) return false;
       let face;
       if (d.eff === 'num') face = { c: d.c, k: 'num', n: Math.max(0, Math.min(12, Math.round(+d.n || 0))) };
@@ -964,13 +987,22 @@ function tearCard(S, id, p, quiet) {
     /* Comes apart at the tape. A Blankenstein's designed half is just scrap; the torn half goes back in the envelope.
        Each half keeps the stickers on it. A sticker added after taping sits on the first half, or on a Blankenstein's torn half. */
     const hs = (card.hs || []).map(hid => hid ? camp.halves.find(x => x.id === hid) : null);
+    /* A 5 or 0 half is destroyed, with any stickers on it. Stickers added after taping go on a half that survives. */
+    const dead = hs.map(h => !!h && deadHalf(camp, h));
     hs.forEach(h => { if (h) { h.used = false; h.st = {}; } });
     Object.keys(card.st).forEach(s => {
-      let side = card.sts && card.sts[s] != null ? card.sts[s] : (card.blank ? 1 : 0);
+      let side = card.sts && card.sts[s] != null ? card.sts[s] : (card.blank || (dead[0] && hs[1] && !dead[1]) ? 1 : 0);
       if (!hs[side]) side = 1 - side;
       if (hs[side]) hs[side].st[s] = card.st[s];
     });
-    if (!quiet) clog(S, nm(S, p) + ' tore up ' + cardName(card) + '. It came apart at the tape' + (has ? ', and its stickers stayed on its halves.' : '.'), 'tear');
+    const gone = hs.filter((h, i) => dead[i]);
+    if (gone.length) camp.halves = camp.halves.filter(h => gone.indexOf(h) < 0);
+    if (!quiet) clog(S, nm(S, p) + ' tore up ' + cardName(card) + '. It came apart at the tape' + (has ? ', and its stickers stayed on its halves.' : '.') +
+      (gone.length ? ' The ' + gone.map(h => faceName(h.f)).join(' and ') + (gone.length > 1 ? ' halves were' : ' half was') + ' destroyed.' : ''), 'tear');
+  } else if (fzOn(camp) && facesOf(card).some(isFZFace)) {
+    /* A torn 5 or 0 is destroyed: no halves go in the Scrap Envelope, and its stickers go with it. */
+    card.destroyed = true;
+    if (!quiet) clog(S, nm(S, p) + ' tore up ' + cardName(card) + '. Torn 5s and 0s are destroyed, so ' + (has ? 'it and its ' + stickerNames(card.st) + ' are gone for good.' : 'it’s gone for good.'), 'tear');
   } else {
     /* A dual-color card tears into one half of each color. Every sticker stays on the first half. */
     const fs = isDual(card) ? [{ c: card.c, k: 'num', n: card.n }, { c: card.c2, k: 'num', n: card.n }] : facesOf(card), name = cardName(card);
@@ -1151,7 +1183,7 @@ function botStep(S) {
       const names = CONTENT.botNames[eff] || ['Mystery'];
       const nmx = eff === 'num' ? pickOne(names) + ' ' + n : pickOne(names);
       if (st.k === 'design') return doTask(S, { design: { c: cc, eff, n, nm: nmx } });
-      const hs = camp.halves.filter(h => !h.used);
+      const hs = camp.halves.filter(h => !h.used && !deadHalf(camp, h));
       return doTask(S, { half: pickOne(hs).id, design: { c: cc, eff, n, nm: Math.random() < 0.5 ? nmx : '' } });
     }
   }
