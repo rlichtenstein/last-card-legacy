@@ -55,6 +55,10 @@ function cardName(card) {
 }
 const facePts = f => f.c === 'wild' ? 50 : f.k === 'num' ? f.n : 20;
 const cardPts = card => Math.max.apply(null, facesOf(card).map(facePts));
+/* Has this card's Crown already paid out this hand? */
+const crownReady = (G, id) => !(G.fired && G.fired[id]);
+/* Time's Up: a hand ends once this many cards have been played in it. */
+const playCap = G => CONTENT.timeUp * G.hands.length;
 /* Once Fives and Zeros is in play, 5s and 0s are special: a torn one is destroyed (it leaves no halves, so it can
    never be taped), and Torn Hands counts it as CONTENT.fzTearPts when picking which leftover cards to tear. */
 const isFZFace = f => !!f && f.k === 'num' && f.c !== 'wild' && (f.n === SWAP_NUM || f.n === PASS_NUM);
@@ -259,9 +263,19 @@ function endTurn(S, p) {
   if (G.hands[p].length === 1 && !G.called[p] && G.lastPlayLeftOne) { settleCall(S); G.owe = p; }
   if (G.turnDraw >= 8 && G.ev.aval == null) G.ev.aval = p;
   G.idle = G.lastPlays === G.plays ? (G.idle || 0) + 1 : 0; G.lastPlays = G.plays;
+  if (G.plays >= playCap(G)) { timeUp(S); return; }
   if (G.idle >= G.hands.length * 3 && !G.hands.some((h, q) => canDraw(S, q))) { stallEnd(S); return; }
   const q = nextP(G, p, 1 + G.skip); G.skip = 0;
   startTurn(S, q);
+}
+/* Time's Up: the hand has gone on long enough. Any Draw stack still waiting is dropped, and the fewest points wins. */
+function timeUp(S) {
+  const G = S.game;
+  G.pending = 0; G.soft = 0; G.timeUp = true;
+  const pts = G.hands.map(h => h.reduce((s, i) => s + cardPts(C(S, i)), 0));
+  const w = [...Array(G.hands.length).keys()].sort((a, b) => pts[a] - pts[b] || G.hands[a].length - G.hands[b].length)[0];
+  feed(S, 'Time’s up! ' + G.plays + ' cards have been played, so the hand ends on points.');
+  finishHand(S, w, null, null);
 }
 /* Nobody can play and there is nothing left to draw: the hand ends on points. */
 function stallEnd(S) {
@@ -426,9 +440,14 @@ function doPlay(S, p, id, fi, ch) {
   runAction(a);
   const st = card.st;
   if (st.plus) { if (drawAmt(f)) G.pending += 1; else G.soft += 1; }
-  if (st.bomb) { others(S, p).forEach(q => drawCards(S, q, 1)); feed(S, 'Bomb! Everyone else drew 1.'); }
+  /* A Bomb goes off once and is used up. A Crown pays only the first time its card is played in a hand, and never doubles. */
+  if (st.bomb) {
+    delete st.bomb;
+    others(S, p).forEach(q => drawCards(S, q, 1)); feed(S, 'Bomb! Everyone else drew 1. That Bomb is used up.');
+    clog(S, 'The Bomb on ' + cardName(card) + ' went off and was peeled off.', 'sticker');
+  }
   if (st.grudge != null && st.grudge !== p) { drawCards(S, st.grudge, 1); feed(S, 'A Grudge made ' + nm(S, st.grudge) + ' draw 1.'); }
-  if (st.crown) { const got = addStars(S, p, mult); G.crowns[p] += got; feed(S, nm(S, p) + ' earned ' + got + ' Star' + (got === 1 ? '' : 's') + ' from a Crown.'); clog(S, nm(S, p) + ' played a Crown card and earned ' + got + ' Star' + (got === 1 ? '' : 's') + '.'); }
+  if (st.crown && crownReady(G, id)) { G.fired = G.fired || {}; G.fired[id] = 1; const got = addStars(S, p, 1); G.crowns[p] += got; feed(S, nm(S, p) + ' earned ' + got + ' Star' + (got === 1 ? '' : 's') + ' from a Crown.'); clog(S, nm(S, p) + ' played a Crown card and earned ' + got + ' Star' + (got === 1 ? '' : 's') + '.'); }
   if (st.mud) { drawCards(S, p, 1); feed(S, nm(S, p) + ' got Mud on their hands and drew 1.'); }
   if (hand.length === 0) { finishHand(S, p, id, f); return true; }
   if (G.again) {
@@ -472,12 +491,12 @@ function finishHand(S, p, id, f) {
   if (!stalled && camp.rules.autograph && C(S, id).st.sig === p) { auto = 2 * mult; gain[p] += auto; }
   gain.forEach((g, q) => { camp.stars[q] += g; });
   camp.wins[p]++;
-  const rec = { h: camp.hand, order, pts, gain, crowns: G.crowns.slice(), auto, last: id, face: f, mult };
+  const rec = { h: camp.hand, order, pts, gain, crowns: G.crowns.slice(), auto, last: id, face: f, mult, timeUp: !!G.timeUp, plays: G.plays };
   camp.history.push(rec);
   const streak2 = camp.lastWinner === p; camp.lastWinner = p;
   const loser = order[n - 1]; const last2 = camp.lastLoser === loser; camp.lastLoser = loser;
   camp.lastRanks = order;
-  clog(S, stalled ? nm(S, p) + ' won Hand ' + camp.hand + ' on points when the cards ran out.' : nm(S, p) + ' won Hand ' + camp.hand + ', going out with ' + cardName(C(S, id)) + '.', 'win');
+  clog(S, G.timeUp ? nm(S, p) + ' won Hand ' + camp.hand + ' on points when time ran out.' : stalled ? nm(S, p) + ' won Hand ' + camp.hand + ' on points when the cards ran out.' : nm(S, p) + ' won Hand ' + camp.hand + ', going out with ' + cardName(C(S, id)) + '.', 'win');
   /* Torn Hands: everyone but the winner tears up their highest-point leftover cards. A deck never drops below MIN_DECK. */
   rec.torn = {};
   if (camp.rules.handTear) {
@@ -1068,7 +1087,7 @@ function scorePlay(S, p, id, fi) {
   }
   if (a === 'thief') s += 6;
   if (card.st.sig === p) s += 8;
-  if (card.st.crown) s += 15;
+  if (card.st.crown && crownReady(G, id)) s += 15;
   if (card.st.mud) s -= 6;
   if (card.st.bomb) s += 4;
   if (card.st.grudge != null) s += card.st.grudge === p ? -2 : 5;

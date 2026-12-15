@@ -262,7 +262,8 @@ function tableHTML() {
     '<div class="pile"><span class="pilestack topc" style="position:relative">' + under + topView + '</span><span>Middle pile</span></div>' +
     '<div class="state"><div class="colorchip">' + liveColors(G).map(c => '<i style="background:var(--' + c + ')"></i>').join('') + liveColors(G).map(colorName).join(' / ') + '</div>' +
     '<div class="dirchip">' + ico(dirIcon) + (G.dir === 1 ? 'Clockwise' : 'Counter&shy;clockwise') + '</div>' +
-    (G.pending ? '<div class="pendchip">+' + G.pending + ' to draw</div>' : '') + '</div></div>';
+    (G.pending ? '<div class="pendchip">+' + G.pending + ' to draw</div>' : '') +
+    (G.plays >= playCap(G) - CONTENT.timeWarn ? '<div class="clockchip" title="Time’s Up: the hand ends after ' + playCap(G) + ' cards are played">' + Math.max(0, playCap(G) - G.plays) + ' play' + (playCap(G) - G.plays === 1 ? '' : 's') + ' left</div>' : '') + '</div></div>';
   h += '<ul class="feed" aria-live="polite">' + G.feed.slice(-3).map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></section>';
   h += undoHTML(true);
   const ow = owesCall(S);
@@ -500,7 +501,7 @@ function resultsHTML(rec) {
   const camp = S.camp, G = S.game;
   const winner = rec.order[0];
   let h = '<div class="panel"><span class="eyebrow">Hand ' + rec.h + ' is over</span><h2>' + esc(nm(S, winner)) + ' wins the hand</h2>';
-  h += '<p class="lede">' + (rec.last ? 'Went out with ' + esc(cardName(C(S, rec.last))) + '.' : 'Nobody could play and the cards ran out, so the hand ended on points.') + (rec.mult > 1 ? ' Stars count double this hand.' : '') + '</p><div class="results">';
+  h += '<p class="lede">' + (rec.last ? 'Went out with ' + esc(cardName(C(S, rec.last))) + '.' : rec.timeUp ? 'Time ran out after ' + rec.plays + ' cards, so the hand ended on points.' : 'Nobody could play and the cards ran out, so the hand ended on points.') + (rec.mult > 1 ? ' Stars count double this hand.' : '') + '</p><div class="results">';
   rec.order.forEach((p, i) => {
     const left = G && G.hands[p] ? sortHand(G.hands[p]) : [];
     const extra = [];
@@ -877,7 +878,8 @@ function rulesTab() {
     '<li>When you go down to one card, tap <b>Last card!</b>. You can tap it before you play, or right after, until the next player starts their turn. When you pass the phone, that means before they open their hand. Forget, and you draw 2.</li>' +
     '<li>The first player with no cards wins the hand. Everyone else is ranked by the points left in their hand: numbers count their value, action cards 20, Wilds 50.</li>' +
     '<li>Stars: ' + (S.camp.n === 4 ? '3 for 1st, 2 for 2nd, 1 for 3rd' : S.camp.n === 3 ? '3 for 1st, 1 for 2nd' : '3 for the winner') + '. After ' + CONTENT.hands + ' hands, the most Stars wins the campaign.</li>' +
-    '<li>The player with the fewest Stars goes first in each hand.</li></ul>';
+    '<li>The player with the fewest Stars goes first in each hand.</li>' +
+    '<li>Time’s up: once ' + (CONTENT.timeUp * S.camp.n) + ' cards have been played in a hand (' + CONTENT.timeUp + ' per player), the hand ends on points. The fewest points wins it, and everyone else is ranked by points as usual.</li></ul>';
   const now = [];
   if (R.council) now.push('The Council: after every hand, last place chooses 2 Boons' + (S.camp.n >= 3 ? ', the player above last chooses 1' : '') + ', and the winner pays a Toll.');
   if (R.sign) now.push('Signatures: play a card you signed and you may play one more card right away.');
@@ -887,11 +889,12 @@ function rulesTab() {
   if (R.sign) now.push('Signed Draw cards: when you play a Draw card you signed, you still get your extra card. The next player draws after that' + (R.stack ? ', and can still stack on it' : '') + '. If your extra card is a Skip or Reverse, the draw goes to whoever is next after it.');
   if (R.blanken) now.push('Blankensteins: half a blank card you design, taped to a torn half. Blankenstein is a Boon while blank cards and halves last.');
   if (R.sevenZero) now.push('Fives and Zeros: a 5 trades hands with any player. A 0 passes every hand along. Cards still go back to their owners when the hand ends. A torn 5 or 0 is destroyed and can never be taped. In Torn Hands, 5s and 0s count 25.');
-  if (R.crown) now.push('Crowns: play a Crown card and earn 1 Star on the spot.');
+  if (R.crown) now.push('Crowns: play a Crown card and earn 1 Star on the spot. Each Crown pays only the first time its card is played in a hand.');
+  if (R.bomb) now.push('Bombs: play a Bomb card and everyone else draws 1. Then the Bomb is used up.');
   if (R.tape) now.push('Tape is a Boon. Frankencards match either half.');
   if (R.design) now.push('Design a Card is a Boon while blank cards last.');
   if (R.autograph) now.push('Autographs: go out on a card you signed and earn 2 extra Stars.');
-  if (R.final) now.push('The Last Hand: every Star counts double.');
+  if (R.final) now.push('The Last Hand: Stars for finishing places and Autographs count double. Crowns don’t.');
   const cards = Object.keys(CONTENT.ruleCards).filter(k => R[CONTENT.ruleCards[k].unlock]);
   if (cards.length) h += '<div><h3>Rule cards</h3><p class="sub">Reference cards that joined the rules during the campaign.</p></div>' + cards.map(ruleCardHTML).join('');
   h += '<div><h3>Rules in play now</h3><p class="sub">These came from the Legacy Deck and the boxes.</p></div>' + (now.length ? '<ul class="rules">' + now.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '<p class="sub">None yet. The first one arrives when the first hand ends.</p>');

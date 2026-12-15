@@ -45,9 +45,9 @@ const CONTENT = {
     plus: { name: 'Plus One', short: 'next player draws 1 extra', text: 'Whoever plays this card makes the next player draw 1 extra card.' },
     mud: { name: 'Mud', short: 'whoever plays it draws 1', text: 'Messy. Whoever plays this card has to draw 1 card right after.' },
     glue: { name: 'Glue', short: 'can’t be your last card', text: 'Sticky. You can’t go out with this card. If it’s the only card left in your hand, you have to draw instead of playing it.' },
-    crown: { name: 'Crown', short: 'earn 1 Star when played', text: 'Whoever plays this card earns 1 Star on the spot.' },
+    crown: { name: 'Crown', short: 'earn 1 Star, once a hand', text: 'Whoever plays this card earns 1 Star on the spot. A Crown pays only the first time its card is played in a hand.' },
     rainbow: { name: 'Rainbow', short: 'matches any color', text: 'This card can be played on any color. It keeps its own number or symbol.' },
-    bomb: { name: 'Bomb', short: 'everyone else draws 1', text: 'When this card is played, everyone else draws 1 card.' }
+    bomb: { name: 'Bomb', short: 'everyone else draws 1, once', text: 'When this card is played, everyone else draws 1 card. Then the Bomb is used up: peel it off.' }
   },
   /* The Legacy Deck: face down at the start, turned over when its trigger happens.
      Cards triggered by something a player does turn over the moment it happens, even mid-hand. */
@@ -87,7 +87,7 @@ const CONTENT = {
     { id: 'II', name: 'Signatures', lid: 'Do not open until a Legacy card tells you.', card: 'L1',
       body: ['Signature stickers. Write your initials on one when you sign a card. A card holds one signature.', 'When you play a card you signed, you may play one more card right away. A signed Draw card still hits the next player after your extra card.', 'Sign a Card is a Boon.'] },
     { id: 'III', name: 'Crowns', lid: 'Do not open until a Legacy card tells you.', card: 'L5',
-      body: ['Crown stickers. There aren’t many, and they only come from a few places: Clean Hands, Running on Empty, the Turnabout, an Avalanche and the Last Hand.', 'Whoever plays a card with a Crown earns 1 Star on the spot, even if it isn’t their signature on it.'] },
+      body: ['Crown stickers. There aren’t many, and they only come from a few places: Clean Hands, Running on Empty, the Turnabout, an Avalanche and the Last Hand.', 'Whoever plays a card with a Crown earns 1 Star on the spot, even if it isn’t their signature on it. A Crown pays only the first time its card is played in a hand.'] },
     { id: 'IV', name: 'Boomerangs', lid: 'Do not open until a Legacy card tells you.', card: 'L3',
       body: ['4 Boomerang cards, handed out one at a time starting with the player with the fewest Stars.', 'A Boomerang is a Wild that reverses play. If a stack of Draw cards is coming at you, it sends the whole stack back the other way, to the player who hit you.'] },
     { id: 'V', name: 'Tape', lid: 'Do not open until a Legacy card tells you.', card: 'L7',
@@ -95,9 +95,9 @@ const CONTENT = {
     { id: 'VI', name: 'Blank Cards', lid: 'Do not open until a Legacy card tells you.', card: 'L8',
       body: ['12 blank cards and a marker.', 'Pick a color (blank cards can’t be Wild). Then give it a number from 0 to 12 or one of these powers: Skip, Reverse, Draw Two, Encore, Thief, Gift, Trade Places, Everybody Draw or Pick On. Then name it.'] },
     { id: 'VII', name: 'The Last Hand', lid: 'Do not open until a Legacy card tells you.', card: 'L12',
-      body: ['Every Star earned in this hand counts double, including Crowns and Autographs.', 'Before the deal, starting with the player with the fewest Stars, everyone puts one sticker of their choice on any card, from any box that has been opened.', 'When the hand ends, the player with the most Stars wins the campaign and signs the inside of this lid.'] },
+      body: ['Stars for finishing places count double in this hand, and so do Autographs. Crowns don’t: they still pay 1 Star.', 'Before the deal, starting with the player with the fewest Stars, everyone puts one sticker of their choice on any card, from any box that has been opened.', 'When the hand ends, the player with the most Stars wins the campaign and signs the inside of this lid.'] },
     { id: 'VIII', name: 'Bombs', lid: 'Do not open until a Legacy card tells you.', card: 'L10',
-      body: ['Bomb stickers.', 'When a card with a Bomb is played, everyone else draws 1.'] },
+      body: ['Bomb stickers.', 'When a card with a Bomb is played, everyone else draws 1. Then peel the Bomb off: each Bomb goes off only once.'] },
     { id: 'IX', name: 'Rainbow', lid: 'Open the first time a player goes out by playing a Wild.',
       body: ['Rainbow stickers. A Rainbow card can be played on any color and keeps its own number or symbol.', 'The player who went out puts a Rainbow on a card in their deck that isn’t a Wild.', 'Rainbow is now a Boon.'] },
     { id: 'X', name: 'The Turnabout', lid: 'Do not open until a Legacy card tells you.', card: 'L6',
@@ -179,6 +179,9 @@ const CONTENT = {
     ] }
   },
   handTear: 3,
+  /* Time's Up: a hand ends once this many cards per player have been played in it. */
+  timeUp: 30,
+  timeWarn: 15,
   fzTearPts: 25,
   blanks: 12
 };
